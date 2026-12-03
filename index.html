@@ -1,0 +1,898 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>Atlas Géopolitique des Ressources</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+
+<!-- PWA / installation -->
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0e1a26">
+
+<!-- iOS : ajout à l'écran d'accueil -->
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Atlas Ressources">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="apple-touch-icon" sizes="152x152" href="icon-152.png">
+<link rel="apple-touch-icon" sizes="167x167" href="icon-167.png">
+<link rel="apple-touch-icon" sizes="180x180" href="icon-180.png">
+<link rel="icon" href="icon-192.png">
+<style>
+  :root{
+    --ink:#0e1a26;
+    --panel:#152436;
+    --panel-2:#1b2f45;
+    --line:#2c4258;
+    --paper:#e7e0cf;
+    --paper-dim:#a9a390;
+    --brass:#c39a4a;
+    --brass-dim:#8a713a;
+    --rust:#a8543c;
+    --teal:#4a8a86;
+  }
+  *{box-sizing:border-box;}
+  html,body{margin:0;padding:0;height:100%;background:var(--ink);color:var(--paper);
+    font-family:'IBM Plex Mono', 'Courier New', monospace;}
+  #app{display:flex;flex-direction:column;height:100vh;}
+
+  header{
+    padding:14px 22px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg, var(--panel-2), var(--panel));
+    display:flex; align-items:baseline; gap:14px; flex-wrap:wrap;
+  }
+  header h1{
+    font-family:'Spectral', Georgia, serif;
+    font-weight:600; font-size:22px; letter-spacing:0.5px; margin:0; color:var(--paper);
+  }
+  header .subtitle{font-size:11.5px; color:var(--paper-dim); letter-spacing:0.5px;}
+  #menu-toggle{
+    display:none; background:var(--brass); color:var(--ink); border:none; border-radius:2px;
+    font-size:16px; padding:6px 11px; cursor:pointer; font-weight:700; line-height:1;
+  }
+  #sidebar-backdrop{
+    display:none; position:fixed; inset:0; background:rgba(6,11,18,0.6); z-index:4;
+  }
+  #sidebar-backdrop.open{display:block;}
+
+  #main{display:flex; flex:1; min-height:0;}
+
+  #sidebar{
+    width:270px; min-width:220px; border-right:1px solid var(--line);
+    background:var(--panel); padding:16px; overflow-y:auto;
+  }
+  #sidebar h2{
+    font-size:10.5px; text-transform:uppercase; letter-spacing:1.5px;
+    color:var(--brass); margin:0 0 8px 0; border-bottom:1px solid var(--line); padding-bottom:6px;
+  }
+  #chips{display:flex; flex-wrap:wrap; gap:6px; margin-bottom:22px;}
+  .chip{
+    font-family:inherit; font-size:11px; padding:5px 9px; border-radius:2px;
+    border:1px solid var(--line); background:var(--panel-2); color:var(--paper);
+    cursor:pointer; display:flex; align-items:center; gap:6px; transition:all .15s;
+  }
+  .chip:hover{border-color:var(--brass);}
+  .chip.active{background:var(--brass); color:var(--ink); border-color:var(--brass); font-weight:600;}
+  .chip .dot{width:8px; height:8px; border-radius:50%; display:inline-block; flex-shrink:0;}
+
+  #legend-note{font-size:11px; color:var(--paper-dim); line-height:1.6; margin-bottom:20px;}
+  #reset-btn{
+    width:100%; padding:7px; background:none; border:1px solid var(--brass-dim); color:var(--brass);
+    font-family:inherit; font-size:11px; cursor:pointer; letter-spacing:0.5px;
+  }
+  #reset-btn:hover{background:var(--brass); color:var(--ink);}
+  #resources-btn{
+    width:100%; padding:9px; margin-bottom:10px; background:var(--brass); border:1px solid var(--brass);
+    color:var(--ink); font-family:inherit; font-size:12px; font-weight:700; cursor:pointer;
+    letter-spacing:0.5px; border-radius:2px;
+  }
+  #resources-btn:hover{background:#d8ad5c;}
+
+  /* ---- Modal Ressources ---- */
+  #res-modal{
+    position:fixed; inset:0; background:rgba(6,11,18,0.86); z-index:50;
+    display:none; align-items:stretch; justify-content:center;
+  }
+  #res-modal.open{display:flex;}
+  #res-modal-box{
+    width:100%; max-width:1100px; margin:24px; background:var(--panel); border:1px solid var(--line);
+    display:flex; flex-direction:column; max-height:calc(100vh - 48px); border-radius:3px; overflow:hidden;
+  }
+  #res-modal-header{
+    display:flex; align-items:center; justify-content:space-between; padding:14px 20px;
+    border-bottom:1px solid var(--line); background:var(--panel-2);
+  }
+  #res-modal-header h2{
+    font-family:'Spectral', Georgia, serif; font-size:19px; margin:0; color:var(--paper);
+  }
+  #res-modal-close{
+    background:none; border:none; color:var(--paper-dim); font-size:20px; cursor:pointer; line-height:1;
+  }
+  #res-modal-body{display:flex; flex:1; min-height:0;}
+  #res-list{
+    width:230px; min-width:180px; border-right:1px solid var(--line); overflow-y:auto; padding:10px;
+    background:var(--panel);
+  }
+  .res-list-item{
+    display:flex; align-items:center; gap:8px; padding:8px 10px; font-size:12px; cursor:pointer;
+    border-radius:2px; margin-bottom:2px; color:var(--paper);
+  }
+  .res-list-item:hover{background:var(--panel-2);}
+  .res-list-item.active{background:var(--panel-2); font-weight:700; color:var(--brass);}
+  .res-list-item .dot{width:9px; height:9px; border-radius:50%; flex-shrink:0;}
+  #res-detail{flex:1; overflow-y:auto; padding:22px 26px;}
+  #res-detail h3{font-family:'Spectral', Georgia, serif; font-size:22px; margin:0 0 4px 0; color:var(--paper);}
+  #res-detail .res-kicker{font-size:10.5px; letter-spacing:1.5px; text-transform:uppercase; color:var(--brass); margin-bottom:14px;}
+  #res-detail .res-section-title{
+    font-size:11px; text-transform:uppercase; letter-spacing:1px; color:var(--rust);
+    margin:22px 0 10px 0; border-top:1px solid var(--line); padding-top:16px;
+  }
+  #res-detail p{font-size:13px; line-height:1.7; color:var(--paper); margin:0 0 10px 0;}
+  table.res-table{width:100%; border-collapse:collapse; font-size:12.5px;}
+  table.res-table th{
+    text-align:left; font-size:10px; text-transform:uppercase; letter-spacing:0.5px; color:var(--paper-dim);
+    padding:6px 8px; border-bottom:1px solid var(--line);
+  }
+  table.res-table td{padding:6px 8px; border-bottom:1px solid rgba(255,255,255,0.05); color:var(--paper);}
+  table.res-table tr:nth-child(1) td{color:var(--brass); font-weight:700;}
+  .res-flow-box{
+    background:var(--panel-2); border-left:3px solid var(--teal); padding:10px 12px; margin:8px 0;
+    font-size:12.5px; line-height:1.6;
+  }
+  .res-flow-box b{color:var(--brass);}
+  .use-grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(220px,1fr)); gap:8px; margin-top:6px;}
+  .use-card{background:var(--panel-2); border-left:3px solid var(--brass); padding:8px 10px; border-radius:2px;}
+  .use-card b{display:block; font-size:12.5px; color:var(--paper); margin-bottom:2px;}
+  .use-card span{font-size:11.5px; color:var(--paper-dim); line-height:1.5;}
+  .res-source-note{font-size:10.5px; color:var(--paper-dim); margin-top:18px; font-style:italic;}
+  @media (max-width:760px){
+    #res-modal-box{margin:0; max-height:100vh; height:100vh;}
+    #res-modal-body{flex-direction:column;}
+    #res-list{width:100%; border-right:none; border-bottom:1px solid var(--line); max-height:150px;}
+  }
+
+  #map-wrap{flex:1; position:relative; background:
+      radial-gradient(circle at 30% 20%, #142234 0%, var(--ink) 70%);
+    overflow:hidden;
+  }
+  #map-wrap svg{width:100%; height:100%; display:block;}
+  .country{stroke:#0a141e; stroke-width:0.5; cursor:pointer; transition:opacity .2s, filter .2s;}
+  .country:hover{filter:brightness(1.25);}
+  .country.dimmed{opacity:0.18;}
+  .country.selected{stroke:var(--paper); stroke-width:1.6;}
+
+  #status{
+    position:absolute; bottom:10px; left:14px; font-size:10.5px; color:var(--paper-dim);
+    pointer-events:none;
+  }
+  #loading{
+    position:absolute; inset:0; display:flex; align-items:center; justify-content:center;
+    color:var(--paper-dim); font-size:12px; letter-spacing:1px;
+  }
+
+  #panel{
+    width:0; overflow:hidden; border-left:1px solid var(--line); background:var(--panel);
+    transition:width .25s ease; flex-shrink:0;
+  }
+  #panel.open{width:320px;}
+  #panel-inner{width:320px; padding:20px; height:100%; overflow-y:auto;}
+  #panel-close{
+    float:right; background:none; border:none; color:var(--paper-dim); font-size:16px;
+    cursor:pointer; line-height:1;
+  }
+  #panel-inner h2{
+    font-family:'Spectral', Georgia, serif; font-size:20px; color:var(--paper); margin:0 0 4px 0;
+  }
+  #panel-inner .kicker{font-size:10px; color:var(--brass); letter-spacing:1.5px; text-transform:uppercase;}
+  .res-item{
+    margin:14px 0; padding:10px 12px; background:var(--panel-2); border-left:3px solid var(--brass);
+    border-radius:2px;
+  }
+  .res-item .res-cat{font-size:11px; font-weight:700; letter-spacing:0.5px; margin-bottom:4px;}
+  .res-item .res-detail{font-size:11.5px; color:var(--paper-dim); line-height:1.5;}
+  #panel-inner .stakes-title{
+    font-size:10.5px; text-transform:uppercase; letter-spacing:1.2px; color:var(--rust);
+    margin:20px 0 8px 0; border-top:1px solid var(--line); padding-top:14px;
+  }
+  #panel-inner .stakes-text{font-size:12px; line-height:1.65; color:var(--paper);}
+  #empty-panel{font-size:12px; color:var(--paper-dim); line-height:1.6;}
+
+  ::-webkit-scrollbar{width:8px;}
+  ::-webkit-scrollbar-thumb{background:var(--line); border-radius:4px;}
+
+  @media (max-width:760px){
+    #menu-toggle{display:block;}
+    #sidebar{position:absolute; z-index:5; height:calc(100% - 60px); top:60px;
+      transform:translateX(-100%); transition:transform .2s;}
+    #sidebar.mobile-open{transform:translateX(0);}
+    #panel.open{width:100%; position:absolute; z-index:6; top:0; height:100%;}
+    #panel-inner{width:100%;}
+    #main{position:relative;}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="menu-toggle">☰</button>
+    <h1>⛏ Atlas Géopolitique des Ressources</h1>
+    <span class="subtitle">Cliquez un pays pour voir ses ressources et les enjeux géopolitiques associés</span>
+  </header>
+  <div id="sidebar-backdrop"></div>
+  <div id="main">
+    <div id="sidebar">
+      <h2>Filtrer par ressource</h2>
+      <button id="resources-btn">📊 Encyclopédie des Ressources</button>
+      <div id="chips"></div>
+      <button id="reset-btn">↺ Réinitialiser la vue</button>
+      <div id="legend-note">
+        La couleur par défaut d'un pays correspond à sa ressource dominante.
+        Sélectionnez une ressource ci-dessus pour isoler les pays qui la possèdent —
+        les autres s'estompent. Les pays en gris foncé ne sont pas couverts par cet atlas
+        (données volontairement limitées à des cas géopolitiquement significatifs).
+      </div>
+    </div>
+    <div id="map-wrap">
+      <div id="loading">Chargement de la carte du monde…</div>
+      <div id="status"></div>
+    </div>
+    <div id="panel">
+      <div id="panel-inner">
+        <button id="panel-close">✕</button>
+        <div id="panel-content">
+          <div id="empty-panel">Sélectionnez un pays sur la carte pour afficher le détail de ses ressources et des tensions géopolitiques qui y sont liées.</div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div id="res-modal">
+  <div id="res-modal-box">
+    <div id="res-modal-header">
+      <h2>📊 Encyclopédie des Ressources</h2>
+      <button id="res-modal-close">✕</button>
+    </div>
+    <div id="res-modal-body">
+      <div id="res-list"></div>
+      <div id="res-detail"></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
+<script>
+// ---------- Resource categories ----------
+const CATS = {
+  petrole:   {label:"Pétrole",      color:"#a8543c"},
+  gaz:       {label:"Gaz naturel",  color:"#4a8a86"},
+  or:        {label:"Or",           color:"#c9a227"},
+  diamants:  {label:"Diamants",     color:"#bfd7ea"},
+  terres_rares:{label:"Terres rares",color:"#8c6bb1"},
+  cuivre:    {label:"Cuivre",       color:"#c07a3e"},
+  fer:       {label:"Fer",          color:"#b25d4c"},
+  uranium:   {label:"Uranium",      color:"#9fb42a"},
+  charbon:   {label:"Charbon",      color:"#6b6f76"},
+  lithium:   {label:"Lithium",      color:"#7fb2d9"},
+  cobalt:    {label:"Cobalt",       color:"#3d6ea5"},
+  agriculture:{label:"Agriculture", color:"#6b8e4e"},
+  bauxite:   {label:"Bauxite",      color:"#c2a66b"},
+  argent:    {label:"Argent",       color:"#b9b9b9"},
+  nickel:    {label:"Nickel",       color:"#7d97a3"},
+  phosphates:{label:"Phosphates",   color:"#8fbf8f"},
+  etain:     {label:"Étain",        color:"#9aa5ad"}
+};
+const NO_DATA_COLOR = "#1c2a38";
+
+// ---------- Detailed resource encyclopedia ----------
+// Sources: USGS Mineral Commodity Summaries 2025 (données 2024) ; OPEC Annual Statistical Bulletin 2025 ;
+// EIA ; Kimberley Process Certification Scheme 2024 ; USDA/FAO. Chiffres arrondis, ordres de grandeur.
+const RESOURCES = {
+petrole: {
+  desc:"Le pétrole brut reste la première source d'énergie commercialisée au monde et la matière première la plus échangée. Il alimente les transports, la pétrochimie, et sert de base à une grande partie des recettes budgétaires des États producteurs du Golfe, de Russie et d'Amérique latine.",
+  reserves:[["Venezuela","303 Mds barils"],["Arabie saoudite","267 Mds barils"],["Canada (dont sables bitumineux)","168 Mds barils"],["Iran","209 Mds barils"],["Irak","145 Mds barils"],["Russie","~80–107 Mds barils"],["Koweït","101 Mds barils"],["Émirats arabes unis","113 Mds barils"],["États-Unis","~40 Mds barils"],["Libye","48 Mds barils"]],
+  reservesNote:"Réserves prouvées fin 2024 (OPEC Annual Statistical Bulletin, EIA).",
+  production:[["États-Unis","≈13,2 Mb/j"],["Arabie saoudite","≈10,9 Mb/j"],["Russie","≈10,8 Mb/j"],["Canada","≈5,8 Mb/j"],["Irak","≈4,3 Mb/j"],["Chine","≈4,3 Mb/j"],["Iran","≈4,6 Mb/j"],["Émirats arabes unis","≈3,4 Mb/j"],["Brésil","≈3,4 Mb/j"],["Koweït","≈2,9 Mb/j"]],
+  flows:"<b>Exportateurs dominants :</b> Arabie saoudite (1er exportateur mondial), Russie, Irak, Canada, États-Unis et Émirats arabes unis. <b>Importateurs dominants :</b> la Chine et l'Inde, devenues les deux principaux moteurs de la demande mondiale, suivies par l'Union européenne, le Japon et la Corée du Sud. Environ 40% du pétrole mondial transite par le détroit d'Ormuz, un point de passage stratégique surveillé de près pour tout risque de blocage.",
+  geo:"Le pétrole demeure l'instrument géopolitique par excellence : quotas de l'OPEP+ pour peser sur les prix, sanctions américaines contre le Venezuela et l'Iran qui les excluent largement des marchés occidentaux, guerre des prix ponctuelle entre l'Arabie saoudite et la Russie, ou encore risques récurrents de fermeture du détroit d'Ormuz en cas de tensions avec l'Iran."
+},
+gaz: {
+  desc:"Le gaz naturel s'est imposé comme énergie de transition, moins émettrice que le charbon, utilisée pour l'électricité, le chauffage et l'industrie. Il se transporte par gazoduc (fixe, dépendant d'infrastructures) ou sous forme liquéfiée (GNL, flexible mais coûteuse), deux logiques aux conséquences géopolitiques opposées.",
+  reserves:[["Russie","~1 688 Mds m³"],["Iran","~1 200 Mds m³"],["Qatar","~850 Mds m³"],["Turkménistan","~713 Mds m³"],["États-Unis","~13 000 Mds m³ (estim. hautes incl. schiste)"],["Chine","~300+ Mds m³"],["Arabie saoudite","~206 Mds m³"],["Émirats arabes unis","~215 Mds m³"],["Venezuela","~196 Mds m³"],["Nigeria","~206 Mds m³"]],
+  reservesNote:"Estimations agrégées (BP/EIA), fortement dépendantes de la méthodologie ; ordres de grandeur.",
+  production:[["États-Unis","1er producteur, ≈23% de l'offre mondiale"],["Russie","2e producteur"],["Iran","3e producteur"],["Chine","en forte croissance"],["Canada","exportateur régional (pipeline vers les USA)"],["Qatar",""],["Australie","grand exportateur de GNL"],["Norvège","1er fournisseur de l'UE depuis 2022"]],
+  flows:"<b>Exportateurs :</b> États-Unis (1er exportateur mondial toutes voies confondues), Russie (surtout par gazoduc vers l'Europe et la Chine), Qatar et Australie (GNL), Norvège (devenue le principal fournisseur par gazoduc de l'UE). <b>Importateurs :</b> la Chine (1er importateur de GNL), le Japon, la Corée du Sud, et l'Union européenne prise dans son ensemble.",
+  geo:"La rupture des livraisons de gaz russe par gazoduc vers l'Europe après 2022 a rebattu toutes les cartes : l'UE s'est tournée en urgence vers le GNL américain et qatari et le gaz norvégien, au prix d'une facture énergétique bien plus élevée. Le Qatar, grâce à son gisement offshore partagé avec l'Iran, joue un rôle d'équilibriste diplomatique entre l'Iran et les pays du Golfe qui l'entourent."
+},
+charbon:{
+  desc:"Le charbon reste la première source de production électrique mondiale malgré la transition énergétique, principalement à cause de la Chine et de l'Inde. Il se divise entre charbon thermique (électricité) et charbon métallurgique (sidérurgie).",
+  reserves:[["États-Unis","≈250 Mds t"],["Russie","≈162 Mds t"],["Australie","≈150 Mds t"],["Chine","≈143 Mds t (production bien supérieure aux réserves déclarées)"],["Inde","≈111–319 Mds t (estimations variables)"],["Allemagne","≈36 Mds t"],["Ukraine","≈34 Mds t"],["Kazakhstan","≈26 Mds t"]],
+  reservesNote:"Chiffres de réserves très hétérogènes selon les sources ; ordres de grandeur indicatifs.",
+  production:[["Chine","≈4 860 Mt/an (plus de la moitié de la production mondiale)"],["Inde","≈1 000+ Mt/an, en forte hausse"],["Indonésie","≈836 Mt/an"],["États-Unis","≈464 Mt/an"],["Russie","≈427 Mt/an"],["Australie","≈450–550 Mt/an"]],
+  flows:"<b>Exportateurs :</b> Indonésie (1er exportateur mondial, essentiellement vers la Chine et l'Inde), Australie, Russie, Afrique du Sud, Mongolie (quasi exclusivement vers la Chine). <b>Importateurs :</b> la Chine reste le premier importateur mondial malgré sa production massive, suivie de l'Inde, du Japon, de la Corée du Sud et du Vietnam.",
+  geo:"La dépendance de la Chine et de l'Inde au charbon complique leur position dans les négociations climatiques internationales. Les sanctions occidentales contre le charbon russe après 2022 ont redirigé les flux russes vers l'Asie, tandis que l'Europe a dû, temporairement, relancer certaines centrales à charbon pour compenser la perte du gaz russe."
+},
+or:{
+  desc:"Valeur refuge par excellence, l'or joue un double rôle : réserve stratégique des banques centrales et actif d'investissement en période d'incertitude, en plus de son usage en joaillerie et en électronique.",
+  reserves:[["Australie","11 000 t"],["Russie","12 000 t"],["Afrique du Sud","5 000 t"],["Indonésie","3 600 t"],["Chine","3 100 t"],["Pérou","2 500 t"],["Ouzbékistan","1 800 t"],["Kazakhstan","2 300 t"],["Ghana","1 000 t"],["Mexique","1 400 t"]],
+  reservesNote:"Réserves 2024 (USGS Mineral Commodity Summaries 2025).",
+  production:[["Chine","380 t"],["Russie","310 t"],["Australie","290 t"],["Canada","200 t"],["États-Unis","160 t"],["Ghana","130 t"],["Mexique","130 t"],["Kazakhstan","130 t"],["Pérou","100 t"],["Indonésie","100 t"]],
+  flows:"<b>Flux principaux :</b> une grande partie de l'or physique transite par des hubs de raffinage et de négoce (Suisse, Émirats arabes unis, Londres) avant de rejoindre bijoutiers et banques centrales. La Chine, l'Inde et la Russie ont fortement augmenté leurs achats officiels ces dernières années.",
+  geo:"Les banques centrales, notamment celles des pays du Sud global et de la Russie, ont massivement accru leurs réserves d'or depuis 2022 pour réduire leur dépendance au dollar et se prémunir contre d'éventuelles sanctions financières — un mouvement surveillé de près par les marchés occidentaux."
+},
+diamants:{
+  desc:"Le diamant brut se distingue des autres ressources par la disproportion entre poids et valeur : quelques grammes peuvent valoir des fortunes, ce qui en a fait historiquement un vecteur de financement de conflits armés (\"diamants de sang\").",
+  reserves:[["Ordre de grandeur","les réserves précises sont rarement publiées par les producteurs"]],
+  reservesNote:"Contrairement aux minerais industriels, les compagnies diamantaires communiquent peu sur leurs réserves ; les données fiables portent surtout sur la production annuelle (Kimberley Process).",
+  production:[["Russie","37,3 M carats (31,6% du total, $3,34 Mds)"],["Botswana","28,2 M carats (23,9%, $3,31 Mds)"],["Angola","14,0 M carats ($1,41 Md)"],["Canada","13,3 M carats ($1,08 Md)"],["RD Congo","9,8 M carats ($106 M — diamants surtout industriels)"],["Afrique du Sud","5,3 M carats ($662 M)"],["Zimbabwe","5,3 M carats"],["Namibie","2,3 M carats, qualité la plus élevée (~$417/carat)"]],
+  flows:"<b>Exportateurs 2024 (Kimberley Process) :</b> Émirats arabes unis en tête ($9,83 Mds, 85,7 M carats) en tant que hub de négoce mondial, suivis de l'Union européenne, de la Russie et du Botswana. <b>Inde</b> est le centre mondial de la taille et du polissage : elle importe l'essentiel des diamants bruts pour les retravailler avant réexportation vers les États-Unis, l'UE et la Chine.",
+  geo:"Le Processus de Kimberley, créé en 2003 après les guerres civiles financées par les \"diamants de sang\" (Sierra Leone, Angola, RD Congo), certifie l'origine des diamants bruts, mais ses détracteurs jugent son périmètre trop restreint pour couvrir tous les abus actuels. La Russie, visée par des sanctions occidentales sur ses diamants (via Alrosa), continue d'écouler une large part de sa production grâce à la difficulté de tracer l'origine exacte des pierres une fois taillées à l'étranger."
+},
+terres_rares:{
+  desc:"Les 17 éléments de terres rares sont indispensables aux aimants permanents (véhicules électriques, éoliennes, missiles), aux écrans, aux catalyseurs et à l'électronique de précision. Leur enjeu n'est pas la rareté géologique mais la concentration extrême du raffinage.",
+  reserves:[["Chine","44 000 000 t"],["Vietnam","3 500 000 t"],["Brésil","21 000 000 t"],["Russie","3 800 000 t"],["Inde","6 900 000 t"],["Australie","5 700 000 t"],["États-Unis","1 900 000 t"],["Groenland (Danemark)","1 500 000 t"]],
+  reservesNote:"Réserves 2024 en tonnes équivalent oxyde (USGS MCS 2025).",
+  production:[["Chine","270 000 t (≈70% de la production mondiale)"],["Birmanie (Myanmar)","31 000 t"],["Australie","13 000 t"],["Thaïlande","13 000 t"],["Nigeria","13 000 t"],["États-Unis","45 000 t"],["Madagascar","2 000 t"]],
+  flows:"<b>Raffinage :</b> la Chine ne se contente pas de dominer l'extraction (≈70%), elle concentre surtout l'essentiel du raffinage mondial (souvent >85–90%), y compris pour des minerais extraits ailleurs (Australie, Birmanie). Les États-Unis importent l'essentiel de leurs composés de terres rares depuis la Chine, la Malaisie et le Japon.",
+  geo:"Pékin a utilisé à plusieurs reprises des restrictions à l'exportation de terres rares comme levier dans ses tensions commerciales avec les États-Unis, exposant la dépendance critique des industries de défense et de haute technologie occidentales. Cela pousse l'Australie, les États-Unis et l'Union européenne à financer en urgence des capacités de raffinage alternatives, un processus long et coûteux."
+},
+cuivre:{
+  desc:"Le cuivre est le métal de l'électrification : câblage électrique, moteurs, réseaux, et surtout véhicules électriques et infrastructures renouvelables, qui en consomment plusieurs fois plus qu'un véhicule thermique.",
+  reserves:[["Chili","190 000 000 t"],["Australie","100 000 000 t"],["Pérou","100 000 000 t"],["RD Congo","80 000 000 t"],["Russie","80 000 000 t"],["Mexique","53 000 000 t"],["États-Unis","47 000 000 t"],["Chine","41 000 000 t"],["Zambie","21 000 000 t"],["Kazakhstan","20 000 000 t"]],
+  reservesNote:"Réserves 2024, contenu en cuivre (USGS MCS 2025).",
+  production:[["Chili","5 300 000 t"],["RD Congo","3 300 000 t"],["Pérou","2 600 000 t"],["Chine","1 800 000 t"],["États-Unis","1 100 000 t"],["Russie","930 000 t"],["Australie","800 000 t"],["Zambie","680 000 t"],["Kazakhstan","740 000 t"],["Mexique","700 000 t"]],
+  flows:"<b>Exportateurs de minerai/concentré :</b> Chili (1er exportateur mondial), Pérou, RD Congo. <b>Raffinage :</b> la Chine domine le raffinage mondial (≈12 000 000 t/an), important une large part du concentré brut chilien et congolais pour le transformer. <b>Importateurs de cuivre raffiné :</b> Chine de loin le premier, suivie des industriels d'Asie du Sud-Est et d'Europe.",
+  geo:"Le Chili envisage régulièrement d'accroître la fiscalité ou le contrôle public sur ses mines de cuivre, ce qui inquiète les investisseurs alors que la demande mondiale explose avec la transition électrique. En RD Congo, l'essor de la ceinture cuivre-cobalt du Katanga s'accompagne d'une present chinoise très marquée dans le capital des mines."
+},
+fer:{
+  desc:"Le minerai de fer est la matière première de l'acier, donc de la construction, de l'automobile et de l'armement. Sa demande est structurellement liée à la croissance industrielle chinoise, premier consommateur mondial.",
+  reserves:[["Australie","627 000 000 000 t (contenu fer)"],["Brésil","15 000 000 000 t"],["Russie","14 000 000 000 t"],["Chine","6 900 000 000 t"],["Ukraine","72 300 000 t (Soviet classification)"],["Inde","3 400 000 000 t"],["Canada","2 300 000 000 t"],["États-Unis","2 300 000 000 t"]],
+  reservesNote:"Réserves 2024, contenu en fer (USGS MCS 2025) ; les chiffres varient fortement selon crude/usable ore.",
+  production:[["Australie","930 000 000 t (usable ore)"],["Brésil","440 000 000 t"],["Chine","270 000 000 t"],["Inde","270 000 000 t"],["Russie","91 000 000 t"],["Ukraine","42 000 000 t"],["Canada","54 000 000 t"],["Afrique du Sud","66 000 000 t"]],
+  flows:"<b>Exportateurs :</b> Australie (1er exportateur mondial, presque exclusivement vers la Chine), Brésil (2e exportateur). <b>Importateur :</b> la Chine absorbe à elle seule plus de 70% du commerce mondial de minerai de fer, ce qui en fait l'acheteur dont dépend directement le prix mondial.",
+  geo:"L'interdépendance entre les géants miniers australiens et la sidérurgie chinoise crée une relation économique cruciale malgré les tensions diplomatiques sino-australiennes. Un immense gisement de très haute teneur en Guinée (Simandou) doit entrer en production, ce qui pourrait rebattre les cartes de l'offre mondiale d'ici la fin de la décennie."
+},
+uranium:{
+  desc:"L'uranium est le combustible du nucléaire civil et militaire. Sa chaîne de valeur (extraction, conversion, enrichissement) est concentrée dans un petit nombre de pays, ce qui en fait un enjeu de souveraineté énergétique majeur.",
+  reserves:[["Australie","1ères réserves mondiales estimées (OCDE/AIEA)"],["Kazakhstan","2e/3e réserves mondiales"],["Canada",""],["Russie",""],["Namibie",""],["Afrique du Sud",""],["Niger",""],["Ouzbékistan",""]],
+  reservesNote:"Classement des réserves selon le \"Red Book\" OCDE-AEN/AIEA ; ordres de grandeur, données précises non incluses dans les sources USGS consultées.",
+  production:[["Kazakhstan","1er producteur mondial, ≈40% de l'offre"],["Canada","2e producteur"],["Namibie","3e producteur"],["Australie","4e producteur"],["Ouzbékistan","5e producteur"],["Russie",""],["Chine",""],["Niger",""]],
+  flows:"<b>Exportateurs :</b> le Kazakhstan (via la compagnie Kazatomprom) fournit à lui seul plus d'un tiers de l'uranium mondial, suivi du Canada et de la Namibie. <b>Importateurs :</b> les grands parcs nucléaires civils (France, États-Unis, Chine, Russie, Corée du Sud, Japon) dépendent presque tous d'importations massives.",
+  geo:"Le coup d'État de 2023 au Niger et la suspension consécutive des exportations d'uranium vers la France ont brutalement exposé la dépendance historique du parc nucléaire français à l'uranium nigérien. La dépendance occidentale à la filière russe d'enrichissement (Rosatom) reste par ailleurs un point sensible, la Russie n'ayant pas été sanctionnée sur ce secteur précis malgré la guerre en Ukraine."
+},
+lithium:{
+  desc:"Le lithium est devenu le métal symbole de la transition électrique : plus de 85% de sa consommation mondiale sert aux batteries des véhicules électriques et au stockage d'énergie.",
+  reserves:[["Chili","9 300 000 t"],["Australie","7 000 000 t"],["Chine","3 000 000 t"],["Argentine","4 000 000 t"],["États-Unis","1 800 000 t"],["Zimbabwe","480 000 t"],["Brésil","390 000 t"],["Portugal","60 000 t"]],
+  reservesNote:"Réserves 2024, contenu en lithium (USGS MCS 2025). À noter : les ressources identifiées (non encore \"réserves\") sont bien plus vastes en Bolivie (23 Mt) et en Argentine (23 Mt).",
+  production:[["Australie","88 000 t (1er producteur mondial)"],["Chili","49 000 t"],["Chine","41 000 t"],["Argentine","18 000 t"],["Zimbabwe","22 000 t"],["Brésil","10 000 t"]],
+  flows:"<b>Exportateurs :</b> le Chili et l'Argentine exportent surtout sous forme de carbonate/hydroxyde de lithium brut, notamment vers la Chine, qui assure l'essentiel du raffinage mondial en composés de qualité batterie. <b>Le \"triangle du lithium\"</b> (Chili, Argentine, Bolivie) concentre une part majeure des ressources mondiales en salars.",
+  geo:"La Bolivie, malgré des ressources potentiellement immenses, peine à développer une industrie du lithium à grande échelle en raison de l'instabilité politique et négocie surtout avec des partenaires chinois et russes plutôt qu'occidentaux. Le Chili débat régulièrement d'une nationalisation partielle du secteur, ce qui inquiète les industriels étrangers du secteur des batteries."
+},
+cobalt:{
+  desc:"Le cobalt stabilise les cathodes des batteries lithium-ion à haute densité énergétique. Sa production est la plus concentrée géographiquement de tous les métaux critiques.",
+  reserves:[["RD Congo","6 000 000 t"],["Australie","1 700 000 t"],["Indonésie","640 000 t"],["Cuba","500 000 t"],["Philippines","260 000 t"],["Russie","250 000 t"],["Canada","220 000 t"]],
+  reservesNote:"Réserves 2024 (USGS MCS 2025).",
+  production:[["RD Congo","220 000 t (≈76% de la production mondiale)"],["Indonésie","28 000 t (≈10%)"],["Russie","8 700 t"],["Australie","3 600 t"],["Canada","4 500 t"],["Cuba","3 500 t"]],
+  flows:"<b>Extraction :</b> la RD Congo assure à elle seule les trois quarts de l'offre mondiale. <b>Raffinage :</b> la Chine importe l'essentiel du cobalt semi-raffiné congolais et indonésien pour le transformer, devenant ainsi le premier raffineur et le premier consommateur mondial (industrie des batteries).",
+  geo:"Le cobalt congolais est régulièrement associé à des accusations de travail des enfants et de \"minerais de conflit\" finançant des groupes armés dans l'Est du pays. Des entreprises chinoises contrôlent une part dominante des grandes mines congolaises, ce qui inquiète les constructeurs automobiles occidentaux cherchant à sécuriser des chaînes d'approvisionnement \"éthiques\" alternatives (recyclage, réduction de la teneur en cobalt des batteries)."
+},
+nickel:{
+  desc:"Le nickel entre dans la fabrication de l'acier inoxydable et, de plus en plus, dans les cathodes de batteries à haute autonomie pour véhicules électriques.",
+  reserves:[["Indonésie","55 000 000 t"],["Australie","24 000 000 t"],["Brésil","16 000 000 t"],["Russie","8 300 000 t"],["Nouvelle-Calédonie (France)","7 100 000 t"],["Philippines","4 800 000 t"],["Chine","4 400 000 t"],["Canada","2 200 000 t"]],
+  reservesNote:"Réserves 2024 (USGS MCS 2025).",
+  production:[["Indonésie","2 200 000 t (≈60% de la production mondiale)"],["Philippines","330 000 t"],["Russie","210 000 t"],["Nouvelle-Calédonie","110 000 t (production en chute après les troubles de 2024)"],["Canada","190 000 t"],["Australie","110 000 t"],["Chine","120 000 t"]],
+  flows:"<b>Exportateurs :</b> l'Indonésie, qui a interdit l'exportation de minerai brut pour forcer sa transformation locale, domine désormais l'offre mondiale de nickel transformé, largement capté par des investissements chinois. <b>Importateurs :</b> la Chine, le Japon et la Corée du Sud pour leurs industries de l'acier inoxydable et des batteries.",
+  geo:"L'interdiction indonésienne d'exporter le minerai brut a provoqué un contentieux à l'Organisation mondiale du commerce avec l'Union européenne, tout en propulsant l'Indonésie au rang de partenaire incontournable (et largement sous influence chinoise) de la filière batteries mondiale. Les troubles sociaux en Nouvelle-Calédoine en 2024 ont brutalement réduit la production de ce territoire français, rappelant la fragilité politique de certains bassins miniers."
+},
+bauxite:{
+  desc:"La bauxite est l'unique minerai à partir duquel on produit industriellement l'alumine, puis l'aluminium par électrolyse — un métal léger essentiel à l'aéronautique, l'automobile et l'emballage.",
+  reserves:[["Guinée","7 400 000 000 t"],["Australie","3 500 000 000 t"],["Vietnam","3 100 000 000 t"],["Brésil","2 700 000 000 t"],["Indonésie","2 800 000 000 t"],["Jamaïque","2 000 000 000 t"],["Chine","680 000 000 t"]],
+  reservesNote:"Réserves 2024 (USGS MCS 2025).",
+  production:[["Australie","100 000 000 t"],["Chine","93 000 000 t"],["Guinée","130 000 000 t (1er exportateur mondial)"],["Brésil","33 000 000 t"],["Indonésie","32 000 000 t"],["Inde","25 000 000 t"]],
+  flows:"<b>Exportateurs :</b> la Guinée est devenue le premier exportateur mondial de bauxite brute, en grande partie grâce à des investissements chinois massifs dans ses mines. <b>Raffinage (alumine) :</b> la Chine transforme d'énormes volumes de bauxite importée pour rester le premier producteur mondial d'aluminium.",
+  geo:"La Guinée est devenue incontournable pour l'approvisionnement en bauxite de la Chine, ce qui donne aux entreprises chinoises une influence considérable sur le secteur minier guinéen, dans un pays par ailleurs marqué par une instabilité politique récurrente (coup d'État de 2021)."
+},
+argent:{
+  desc:"L'argent conjugue usages industriels de pointe (photovoltaïque, électronique, catalyse) et rôle de métal précieux d'investissement, ce qui rend sa demande sensible à la fois à la conjoncture financière et à la croissance des renouvelables.",
+  reserves:[["Pérou","140 000 t"],["Australie","94 000 t"],["Russie","92 000 t"],["Chine","70 000 t"],["Pologne","61 000 t"],["Mexique","37 000 t"],["Bolivie","22 000 t"],["Chili","26 000 t"]],
+  reservesNote:"Réserves 2024, contenu en argent (USGS MCS 2025).",
+  production:[["Mexique","6 300 t (1er producteur mondial)"],["Chine","3 300 t"],["Pérou","3 100 t"],["Pologne","1 300 t"],["Australie","1 000 t"],["Russie","1 200 t"],["Bolivie","1 300 t"],["Chili","1 200 t"]],
+  flows:"<b>Exportateurs :</b> le Mexique domine largement la production mondiale, suivi de la Chine et du Pérou. L'argent est presque toujours un sous-produit de l'extraction de plomb-zinc, de cuivre ou d'or, ce qui rend son offre peu réactive aux variations de son propre prix. <b>Importateurs :</b> les États-Unis (dépendance nette de 64%), l'Inde (bijouterie et investissement) et les fabricants de panneaux photovoltaïques en Asie.",
+  geo:"La demande d'argent pour le photovoltaïque augmente rapidement avec la croissance mondiale du solaire, faisant craindre une tension durable entre offre (contrainte car sous-produit minier) et demande industrielle croissante."
+},
+phosphates:{
+  desc:"Le phosphate est l'ingrédient irremplaçable des engrais agricoles (aucun substitut chimique au phosphore en agriculture), ce qui en fait une ressource directement liée à la sécurité alimentaire mondiale.",
+  reserves:[["Maroc (+ Sahara occidental)","50 000 000 000 t (≈68% des réserves mondiales)"],["Chine","3 700 000 000 t"],["Égypte","2 800 000 000 t"],["Algérie","2 200 000 000 t"],["Russie","2 400 000 000 t"],["Tunisie","2 500 000 000 t"],["Afrique du Sud","1 500 000 000 t"],["États-Unis","1 000 000 000 t"]],
+  reservesNote:"Réserves 2024 (USGS MCS 2025). Le Maroc et le Sahara occidental concentrent à eux seuls plus des deux tiers des réserves mondiales connues.",
+  production:[["Chine","110 000 000 t"],["Maroc","30 000 000 t"],["États-Unis","20 000 000 t"],["Russie","14 000 000 t"],["Jordanie","12 000 000 t"],["Arabie saoudite","9 500 000 t"],["Égypte","5 000 000 t"]],
+  flows:"<b>Exportateurs :</b> le Maroc, la Russie et la Jordanie dominent le commerce mondial de phosphate et d'engrais phosphatés. <b>Importateurs :</b> l'Inde et de nombreux pays d'Asie et d'Amérique latine dépendent structurellement des importations pour leur agriculture.",
+  geo:"Le quasi-monopole marocain sur les réserves mondiales de phosphates (dont une partie se trouve au Sahara occidental, territoire disputé) fait du Maroc un acteur incontournable et durable de la sécurité alimentaire mondiale, bien au-delà de son poids économique global."
+},
+etain:{
+  desc:"L'étain sert avant tout à la soudure électronique (composants, cartes-mères) et à la fabrication de fer-blanc pour l'emballage alimentaire, deux usages sans réel substitut à grande échelle.",
+  reserves:[["Chine","1 000 000 t"],["Indonésie","non disponible (réserves non publiées)"],["Birmanie (Myanmar)","700 000 t"],["Brésil","420 000 t"],["Australie","620 000 t"],["Pérou","130 000 t"],["Bolivie","400 000 t"],["Russie","460 000 t"]],
+  reservesNote:"Réserves 2024 (USGS MCS 2025).",
+  production:[["Chine","69 000 t"],["Indonésie","50 000 t"],["Birmanie (Myanmar)","34 000 t"],["Pérou","31 000 t"],["Brésil","29 000 t"],["RD Congo","25 000 t"],["Bolivie","21 000 t"]],
+  flows:"<b>Exportateurs :</b> l'Indonésie et le Pérou dominent les exportations d'étain raffiné, avec la Bolivie et le Brésil comme fournisseurs secondaires. <b>Importateur :</b> les États-Unis, qui ne produisent plus d'étain depuis 1993, dépendent à plus de 70% des importations, notamment du Pérou, de la Bolivie et d'Indonésie.",
+  geo:"L'essor rapide de l'exploitation artisanale de l'étain en RD Congo (Nord-Kivu) est régulièrement associé au financement de groupes armés dans une région déjà déstabilisée par le commerce du cobalt et du coltan."
+},
+agriculture:{
+  desc:"Regroupée ici sous \"agriculture\", cette catégorie couvre les grandes cultures vivrières qui structurent la sécurité alimentaire mondiale : céréales (blé, maïs), oléagineux (soja) et cultures de rente (cacao). Une poignée de pays concentre l'essentiel des exportations, ce qui rend le système très vulnérable aux chocs climatiques ou géopolitiques.",
+  reserves:[["—","Notion de \"réserve\" peu pertinente : il s'agit de production renouvelable annuelle, pas d'un stock épuisable."]],
+  reservesNote:"",
+  production:[["Blé — Russie","1er exportateur mondial, ≈44 Mt/an exportées"],["Blé — USA, Canada, Australie, UE","grands exportateurs secondaires"],["Maïs — Brésil","1er exportateur mondial, ≈102-105 Mt/an"],["Maïs — États-Unis","2e exportateur, ≈55 Mt/an"],["Soja — Brésil","1er exportateur mondial, largement dominant"],["Soja — États-Unis","2e exportateur, ≈46-50 Mt/an"],["Cacao — Côte d'Ivoire & Ghana","≈60% de la production mondiale à eux deux"]],
+  flows:"<b>Principal importateur mondial de soja :</b> la Chine, qui absorbe à elle seule environ 60% du commerce mondial de soja, principalement pour l'alimentation animale — une dépendance utilisée comme levier dans la guerre commerciale sino-américaine. <b>Blé :</b> l'Égypte, l'Indonésie et de nombreux pays d'Afrique du Nord et du Moyen-Orient sont structurellement importateurs nets.",
+  geo:"La guerre en Ukraine a bloqué une large part des exportations céréalières ukrainiennes via la mer Noire, menaçant la sécurité alimentaire de pays très dépendants (Égypte, Liban, plusieurs pays africains) et provoquant une flambée mondiale des prix alimentaires en 2022. La Russie, devenue le premier exportateur mondial de blé, utilise ce levier dans sa diplomatie envers l'Afrique et le Moyen-Orient. Le soja illustre lui aussi la géopolitique agricole : lors de la guerre commerciale américano-chinoise, la Chine a redirigé ses achats vers le Brésil, renforçant durablement la dépendance des deux pays l'un envers l'autre."
+}
+};
+
+// ---------- À quoi sert chaque ressource ----------
+const USES = {
+petrole:[["⛽ Transports","Essence, diesel, kérosène (avions) et fioul des navires"],["🧪 Pétrochimie","Plastiques, polymères, caoutchouc synthétique, solvants"],["🔥 Chauffage","Fioul domestique pour le chauffage des bâtiments"],["🛣️ Routes","Bitume pour les chaussées et l'étanchéité"],["🧴 Produits du quotidien","Cosmétiques, détergents, textiles synthétiques, médicaments"],["⚙️ Lubrifiants","Huiles moteur et graisses industrielles"],["🌾 Agriculture","Dérivés servant aux pesticides et à certains engrais"]],
+gaz:[["⚡ Électricité","Centrales à gaz, très utilisées comme énergie d'appoint"],["🏠 Chauffage et cuisson","Usage résidentiel et collectif"],["🏭 Industrie","Chaleur de procédé pour le verre, l'acier, le ciment, le papier"],["🌾 Engrais azotés","Base de l'ammoniac, donc de l'essentiel des engrais"],["🧪 Chimie","Hydrogène, méthanol et plastiques"],["🚢 Transport","GNL pour navires, camions et bus"]],
+charbon:[["⚡ Électricité","Première source de production électrique mondiale"],["🏗️ Sidérurgie","Le charbon à coke est indispensable pour produire l'acier"],["🧱 Ciment","Combustible des fours à clinker"],["🧪 Carbochimie","Goudrons, benzène, engrais, fibres de carbone"],["🏭 Chaleur industrielle","Papeteries, raffineries de sucre, briqueteries"],["💧 Charbon actif","Filtration de l'eau et de l'air"]],
+or:[["🏦 Réserves officielles","Actif de réserve des banques centrales"],["💍 Joaillerie","Bijoux, premier usage en volume"],["📈 Investissement","Lingots, pièces et fonds adossés à l'or"],["💻 Électronique","Connecteurs et circuits (excellent conducteur, ne s'oxyde pas)"],["🦷 Médecine","Dentisterie, implants et certains traitements"],["🛰️ Aérospatial","Revêtements de satellites et d'instruments"]],
+diamants:[["💍 Joaillerie","Bijoux et bagues, première valeur marchande"],["🛠️ Outils de coupe","Forets, scies et disques pour la roche, le béton et les métaux"],["⛏️ Forage","Trépans pour le pétrole, le gaz et les mines"],["💎 Abrasifs","Polissage de précision"],["💻 Électronique","Dissipateur thermique et semi-conducteurs haute performance"],["🔬 Optique","Lasers, fenêtres optiques et capteurs"],["⚛️ Quantique","Défauts du diamant utilisés pour des capteurs quantiques"]],
+terres_rares:[["🚗 Aimants permanents","Moteurs de véhicules électriques et éoliennes (néodyme, dysprosium)"],["🎯 Défense","Missiles, radars, avions de combat, sonars"],["📱 Électronique","Écrans, haut-parleurs, smartphones, disques durs"],["⚙️ Catalyseurs","Pots catalytiques et raffinage du pétrole (cérium, lanthane)"],["💡 Éclairage","LED et lampes fluorescentes (europium, terbium)"],["🏥 Médecine","Contraste d'IRM (gadolinium) et lasers médicaux"],["🔬 Optique","Verres spéciaux, lasers, fibres optiques"]],
+cuivre:[["🔌 Réseaux électriques","Câbles, transformateurs, lignes haute tension"],["🚗 Véhicules électriques","Un véhicule électrique en contient environ 3 à 4 fois plus qu'un thermique"],["☀️ Énergies renouvelables","Éoliennes, panneaux solaires, stockage"],["🏠 Construction","Plomberie, toitures, climatisation"],["💻 Électronique","Circuits imprimés, serveurs, data centers"],["⚙️ Moteurs","Bobinages de moteurs industriels et électroménagers"],["🔩 Alliages","Laiton et bronze"]],
+fer:[["🏗️ Construction","Poutres, armatures de béton, charpentes (via l'acier)"],["🚗 Automobile","Carrosserie et pièces mécaniques"],["🌉 Infrastructures","Ponts, rails, pipelines, navires"],["🏭 Machines et outils","Machines industrielles, engins agricoles et de chantier"],["🎯 Armement","Blindages, chars, navires de guerre, munitions"],["🏠 Électroménager","Réfrigérateurs, machines à laver"],["🥫 Emballages","Boîtes de conserve en fer-blanc"]],
+uranium:[["⚡ Électricité nucléaire","Combustible des centrales (environ 9% de l'électricité mondiale)"],["🚢 Propulsion navale","Sous-marins et porte-avions nucléaires"],["💣 Armes nucléaires","Uranium hautement enrichi"],["🏥 Médecine nucléaire","Production d'isotopes pour l'imagerie et la radiothérapie"],["🔬 Recherche","Réacteurs de recherche"],["🛡️ Défense","Uranium appauvri pour blindages et munitions perforantes"]],
+lithium:[["🚗 Véhicules électriques","Batteries lithium-ion, premier usage mondial"],["🔋 Stockage d'énergie","Batteries stationnaires pour réseaux solaires et éoliens"],["📱 Électronique","Smartphones, ordinateurs, outils sans fil, montres"],["🛩️ Aéronautique","Alliages aluminium-lithium plus légers"],["🏺 Céramiques et verres","Verres résistants à la chaleur"],["⚙️ Lubrifiants","Graisses lithium haute performance"],["🏥 Médecine","Le carbonate de lithium traite le trouble bipolaire"]],
+cobalt:[["🔋 Batteries","Cathodes lithium-ion (NMC, NCA), premier usage"],["🛩️ Aéronautique","Superalliages des turbines de réacteurs"],["🧲 Aimants","Aimants permanents haute température"],["⚙️ Catalyseurs","Désulfuration du pétrole et chimie"],["🛠️ Outils de coupe","Carbures cémentés pour forage et usinage"],["🎨 Pigments","Bleu de cobalt pour verres, céramiques et peintures"],["🏥 Médecine","Implants (hanches, genoux) et radiothérapie (cobalt-60)"]],
+nickel:[["🍴 Acier inoxydable","Environ deux tiers de la consommation mondiale"],["🔋 Batteries","Cathodes à haute densité énergétique pour véhicules électriques"],["🛩️ Superalliages","Turbines d'avions et de centrales"],["🪙 Monnaie","Pièces de monnaie"],["⚙️ Revêtements","Nickelage, protection contre la corrosion"],["🧪 Catalyseurs","Chimie et hydrogénation"],["🛡️ Défense","Blindages et alliages spéciaux"]],
+bauxite:[["✈️ Aéronautique","Aluminium, métal léger des avions et satellites"],["🚗 Automobile","Allègement des véhicules"],["🥫 Emballages","Canettes, barquettes, papier aluminium"],["🏠 Construction","Fenêtres, façades, toitures"],["🔌 Électricité","Câbles de lignes haute tension"],["🧪 Alumine","Céramiques, abrasifs, réfractaires, produits chimiques"],["💧 Traitement de l'eau","Sulfate d'aluminium comme floculant"]],
+argent:[["☀️ Panneaux solaires","Pâtes conductrices des cellules photovoltaïques"],["💻 Électronique","Contacts électriques, circuits, claviers"],["💍 Joaillerie","Bijoux et orfèvrerie"],["📈 Investissement","Lingots et pièces"],["🏥 Médecine","Propriétés antibactériennes (pansements, instruments)"],["🚗 Automobile","Contacts électriques et vitres chauffantes"],["🪞 Miroirs","Couche réfléchissante"]],
+phosphates:[["🌾 Engrais","Environ 90% de la consommation, aucun substitut en agriculture"],["🐄 Alimentation animale","Compléments minéraux pour l'élevage"],["🥤 Agroalimentaire","Additifs, acidifiants des boissons gazeuses"],["🧼 Détergents","Lessives et produits industriels"],["🔋 Batteries LFP","Cathodes lithium-fer-phosphate"],["🔥 Sécurité","Retardateurs de flamme et extincteurs"],["🛠️ Traitement des métaux","Phosphatation anti-corrosion"]],
+etain:[["💻 Soudure électronique","Brasure des composants (premier usage mondial)"],["🥫 Emballages","Fer-blanc des boîtes de conserve"],["🔩 Alliages","Bronze et alliages d'étain"],["🪟 Verre plat","Procédé float glass pour les vitres"],["🧪 Chimie","Stabilisants du PVC et catalyseurs"],["🔋 Batteries","Composants de certaines batteries"],["🚗 Automobile","Revêtements et alliages de paliers"]],
+agriculture:[["🍞 Alimentation humaine","Pain, pâtes, huile, chocolat (blé, maïs, soja, cacao)"],["🐄 Alimentation animale","Soja et maïs nourrissent bétail, volaille et poissons d'élevage"],["⛽ Biocarburants","Éthanol (maïs, canne) et biodiesel (soja, colza)"],["🧴 Industrie","Amidon, huiles, cosmétiques, bioplastiques"],["🍫 Cultures de rente","Cacao, café, sucre exportés pour l'agroalimentaire"],["🌍 Sécurité alimentaire","Levier d'influence diplomatique et d'aide alimentaire"]]
+};
+
+const RES_ORDER = ["petrole","gaz","charbon","or","diamants","terres_rares","cuivre","fer","uranium","lithium","cobalt","nickel","bauxite","argent","phosphates","etain","agriculture"];
+
+// ---------- Country dataset ----------
+// aliases help match against Natural Earth / world-atlas name variants
+const DATA = {
+"Arabie saoudite": {aliases:["saudi arabia"], resources:[
+    {cat:"petrole", detail:"Premières réserves prouvées mondiales avec la Russie ; pilier de l'OPEP+, capable de faire varier sa production pour peser sur les prix mondiaux."}
+  ], stakes:"Le royaume utilise son rôle de \"swing producer\" pétrolier comme levier diplomatique, notamment via l'OPEP+ face aux États-Unis et à la Russie. Sa rivalité régionale avec l'Iran structure une grande partie des tensions au Moyen-Orient, souvent via des conflits par procuration (Yémen)."},
+"Russie": {aliases:["russia","russian federation"], resources:[
+    {cat:"petrole", detail:"Deuxième exportateur mondial de pétrole brut."},
+    {cat:"gaz", detail:"Premières réserves mondiales de gaz naturel, longtemps clé de voûte de l'approvisionnement européen."},
+    {cat:"nickel", detail:"Producteur majeur de nickel et de palladium, essentiels à l'électronique et à l'automobile."}
+  ], stakes:"La dépendance historique de l'Europe au gaz russe (gazoducs Nord Stream) a été utilisée comme arme économique après l'invasion de l'Ukraine en 2022, poussant l'UE à diversifier ses fournisseurs (GNL qatari, américain) à marche forcée. Les sanctions occidentales visent directement les exportations d'hydrocarbures russes."},
+"États-Unis d'Amérique": {aliases:["united states of america","united states","usa"], resources:[
+    {cat:"petrole", detail:"Premier producteur mondial de pétrole depuis l'essor du schiste (fracturation hydraulique)."},
+    {cat:"gaz", detail:"Premier producteur mondial de gaz, exportateur croissant de GNL vers l'Europe et l'Asie."},
+    {cat:"terres_rares", detail:"Réserves significatives, mais dépendance historique au raffinage chinois des terres rares."}
+  ], stakes:"La révolution du schiste a transformé les États-Unis en exportateur net d'énergie, réduisant leur dépendance au Golfe et redéfinissant leur diplomatie énergétique. La dépendance au raffinage chinois des terres rares reste une vulnérabilité stratégique majeure face à Pékin."},
+"Chine": {aliases:["china"], resources:[
+    {cat:"terres_rares", detail:"Contrôle environ deux tiers de l'extraction mondiale et l'essentiel du raffinage des terres rares."},
+    {cat:"charbon", detail:"Premier producteur et consommateur mondial de charbon."}
+  ], stakes:"La quasi-domination chinoise du raffinage des terres rares (indispensables aux aimants, semi-conducteurs, éoliennes, missiles) est devenue un outil de pression dans la guerre commerciale avec les États-Unis, qui cherchent à relocaliser des chaînes d'approvisionnement alternatives (Australie, USA, Afrique)."},
+"République démocratique du Congo": {aliases:["democratic republic of the congo","dem. rep. congo","congo, dem. rep.","congo (kinshasa)","dr congo"], resources:[
+    {cat:"cobalt", detail:"Plus de 70% de la production mondiale de cobalt, essentiel aux batteries lithium-ion."},
+    {cat:"diamants", detail:"Producteur historique de diamants industriels et gemmes."}
+  ], stakes:"Le cobalt congolais, indispensable à la transition vers les véhicules électriques, alimente des accusations récurrentes de travail des enfants et de \"minerais de conflit\" finançant des groupes armés dans l'Est du pays. La Chine y a pris une position dominante dans les mines, ce qui inquiète les industriels occidentaux dépendants de cette ressource."},
+"Afrique du Sud": {aliases:["south africa"], resources:[
+    {cat:"or", detail:"Historiquement premier producteur mondial d'or, toujours parmi les leaders."},
+    {cat:"charbon", detail:"Grand exportateur de charbon thermique."}
+  ], stakes:"L'industrie minière aurifère a façonné l'histoire économique et sociale du pays (dont l'apartheid). L'Afrique du Sud est aussi le principal détenteur mondial de platine, un métal stratégique pour les catalyseurs automobiles et les piles à hydrogène."},
+"Australie": {aliases:["australia"], resources:[
+    {cat:"fer", detail:"Premier exportateur mondial de minerai de fer, principalement vers la Chine."},
+    {cat:"lithium", detail:"Premier producteur mondial de lithium (mines de spodumène en Australie-Occidentale)."},
+    {cat:"charbon", detail:"Grand exportateur de charbon métallurgique et thermique."}
+  ], stakes:"L'économie australienne dépend fortement des exportations de minerai de fer et de lithium vers la Chine, créant une interdépendance économique en tension avec l'alliance stratégique de l'Australie avec les États-Unis (AUKUS), notamment face à l'influence chinoise dans le Pacifique."},
+"Brésil": {aliases:["brazil"], resources:[
+    {cat:"fer", detail:"Deuxième exportateur mondial de minerai de fer."},
+    {cat:"petrole", detail:"Réserves offshore importantes (couche pré-sal)."},
+    {cat:"agriculture", detail:"Premier exportateur mondial de soja et de sucre, grand exportateur de viande bovine."}
+  ], stakes:"L'expansion agricole, minière et pétrolière alimente une tension constante avec la préservation de l'Amazonie, enjeu devenu géopolitique majeur (accords climatiques, pressions européennes sur la déforestation importée)."},
+"Chili": {aliases:["chile"], resources:[
+    {cat:"cuivre", detail:"Premier producteur mondial de cuivre (environ un quart de l'offre mondiale)."},
+    {cat:"lithium", detail:"Deuxième producteur mondial de lithium, extrait des salars de l'Atacama."}
+  ], stakes:"Le \"triangle du lithium\" (Chili, Argentine, Bolivie) concentre une part énorme des réserves mondiales, convoitées pour les batteries électriques ; des velléités de nationalisation au Chili inquiètent les investisseurs étrangers, notamment chinois."},
+"Venezuela": {aliases:["venezuela"], resources:[
+    {cat:"petrole", detail:"Premières réserves prouvées de pétrole au monde, brut lourd nécessitant un raffinage complexe."}
+  ], stakes:"Malgré ses réserves record, la production s'est effondrée sous l'effet des sanctions américaines et de la mauvaise gestion de la compagnie d'État PDVSA. Le pays est aussi engagé dans un différend territorial avec le Guyana voisin autour de la région pétrolifère de l'Essequibo."},
+"Guyana": {aliases:["guyana"], resources:[
+    {cat:"petrole", detail:"Découvertes offshore massives depuis 2015 en faisant l'un des pays à plus forte croissance pétrolière au monde."}
+  ], stakes:"Les gisements offshore de l'Essequibo, région historiquement disputée avec le Venezuela voisin, ont ravivé un vieux conflit territorial depuis la confirmation de réserves pétrolières colossales, avec un risque d'escalade militaire régionale."},
+"Iran": {aliases:["iran"], resources:[
+    {cat:"petrole", detail:"Parmi les toutes premières réserves mondiales de pétrole."},
+    {cat:"gaz", detail:"Deuxièmes réserves mondiales de gaz naturel."}
+  ], stakes:"Les exportations pétrolières et gazières iraniennes sont fortement bridées par les sanctions internationales liées au programme nucléaire, ce qui pousse Téhéran vers des ventes informelles, notamment à la Chine, et alimente les tensions avec les monarchies du Golfe."},
+"Irak": {aliases:["iraq"], resources:[
+    {cat:"petrole", detail:"Parmi les cinq premières réserves mondiales de pétrole."}
+  ], stakes:"La rente pétrolière irakienne finance l'essentiel du budget de l'État mais alimente aussi les rivalités d'influence entre les États-Unis et l'Iran sur le territoire irakien, ainsi que des tensions internes sur le partage des revenus avec le Kurdistan irakien."},
+"Nigeria": {aliases:["nigeria"], resources:[
+    {cat:"petrole", detail:"Premier producteur de pétrole d'Afrique."},
+    {cat:"gaz", detail:"Importantes réserves de gaz naturel, notamment dans le delta du Niger."}
+  ], stakes:"L'exploitation pétrolière dans le delta du Niger a généré des décennies de pollution, de tensions avec les communautés locales et de vols de pétrole organisés, alimentant une insécurité chronique dans la région."},
+"Canada": {aliases:["canada"], resources:[
+    {cat:"petrole", detail:"Troisièmes réserves mondiales de pétrole, principalement via les sables bitumineux de l'Alberta."},
+    {cat:"uranium", detail:"Parmi les tout premiers producteurs mondiaux d'uranium."}
+  ], stakes:"Les sables bitumineux, coûteux et polluants à exploiter, dépendent presque entièrement du marché américain via des oléoducs dont les tracés (Keystone XL) ont été au cœur de vifs débats environnementaux et diplomatiques."},
+"Kazakhstan": {aliases:["kazakhstan"], resources:[
+    {cat:"uranium", detail:"Premier producteur mondial d'uranium."},
+    {cat:"petrole", detail:"Réserves pétrolières importantes en Asie centrale."}
+  ], stakes:"Sa position de premier fournisseur mondial d'uranium en fait un acteur clé pour l'approvisionnement des centrales nucléaires occidentales, dans un contexte où les pays cherchent à réduire leur dépendance à la Russie voisine sur le nucléaire civil."},
+"Botswana": {aliases:["botswana"], resources:[
+    {cat:"diamants", detail:"Un des tout premiers producteurs mondiaux de diamants en valeur."}
+  ], stakes:"Le pays a bâti l'un des partenariats les plus stables du secteur (avec De Beers) pour transformer sa rente diamantaire en développement, mais reste vulnérable à la baisse de la demande et à la concurrence des diamants synthétiques."},
+"Guinée": {aliases:["guinea"], resources:[
+    {cat:"bauxite", detail:"Premier exportateur mondial de bauxite, minerai de l'aluminium."}
+  ], stakes:"La Guinée est devenue incontournable pour l'approvisionnement en bauxite de la Chine, premier producteur mondial d'aluminium, ce qui rend les industriels chinois très présents et influents dans le secteur minier guinéen."},
+"Indonésie": {aliases:["indonesia"], resources:[
+    {cat:"nickel", detail:"Premier producteur mondial de nickel, essentiel aux batteries des véhicules électriques."},
+    {cat:"charbon", detail:"Grand exportateur de charbon thermique."},
+    {cat:"etain", detail:"Premier exportateur mondial d'étain."}
+  ], stakes:"En interdisant l'exportation de minerai de nickel brut pour forcer sa transformation locale, l'Indonésie a provoqué un contentieux à l'OMC avec l'Union européenne tout en attirant des investissements massifs chinois dans la filière batteries."},
+"Inde": {aliases:["india"], resources:[
+    {cat:"charbon", detail:"Deuxième producteur mondial de charbon, encore central dans son mix électrique."},
+    {cat:"fer", detail:"Grand producteur de minerai de fer."}
+  ], stakes:"La dépendance persistante de l'Inde au charbon complique sa position dans les négociations climatiques internationales, tandis que le pays cherche à diversifier ses importations d'énergie (dont le pétrole russe à prix réduit) pour préserver son indépendance stratégique."},
+"Mexique": {aliases:["mexico"], resources:[
+    {cat:"argent", detail:"Premier producteur mondial d'argent."},
+    {cat:"petrole", detail:"Producteur pétrolier historique via la compagnie d'État Pemex."}
+  ], stakes:"Pemex, pilier symbolique de la souveraineté énergétique mexicaine depuis la nationalisation de 1938, reste un enjeu politique sensible face aux pressions pour ouvrir davantage le secteur aux investisseurs étrangers."},
+"Pérou": {aliases:["peru"], resources:[
+    {cat:"cuivre", detail:"Deuxième producteur mondial de cuivre."},
+    {cat:"argent", detail:"Parmi les tout premiers producteurs mondiaux d'argent."},
+    {cat:"or", detail:"Grand producteur d'or en Amérique latine."}
+  ], stakes:"Les grands projets miniers de cuivre, très convoités pour la transition énergétique mondiale, provoquent des conflits sociaux récurrents avec les communautés andines et amazoniennes sur le partage des revenus et l'impact environnemental."},
+"Norvège": {aliases:["norway"], resources:[
+    {cat:"petrole", detail:"Grand producteur européen de pétrole en mer du Nord."},
+    {cat:"gaz", detail:"Devenu le premier fournisseur de gaz de l'Union européenne après la rupture avec la Russie."}
+  ], stakes:"La Norvège a rapidement comblé une partie du vide laissé par la Russie dans l'approvisionnement gazier européen après 2022, renforçant son poids stratégique en Europe tout en finançant un fonds souverain gigantesque grâce à sa rente pétrolière."},
+"Qatar": {aliases:["qatar"], resources:[
+    {cat:"gaz", detail:"Un des tout premiers exportateurs mondiaux de gaz naturel liquéfié (GNL)."}
+  ], stakes:"Le gisement offshore partagé avec l'Iran (South Pars/North Dome) fait du Qatar un partenaire gazier courtisé par l'Europe en quête d'alternatives au gaz russe, tout en le maintenant proche de Téhéran malgré les tensions régionales avec l'Arabie saoudite."},
+"Émirats arabes unis": {aliases:["united arab emirates"], resources:[
+    {cat:"petrole", detail:"Membre clé de l'OPEP, importantes réserves pétrolières et gazières."}
+  ], stakes:"Abou Dabi diversifie son économie au-delà du pétrole tout en restant un acteur central de l'OPEP+, jouant un rôle d'équilibre entre alliance stratégique avec les États-Unis et relations économiques croissantes avec la Chine."},
+"Libye": {aliases:["libya"], resources:[
+    {cat:"petrole", detail:"Premières réserves pétrolières d'Afrique."}
+  ], stakes:"Depuis la chute de Kadhafi, le contrôle des champs et terminaux pétroliers est disputé entre factions rivales, faisant du pétrole à la fois l'enjeu et le moyen de financement de la guerre civile larvée."},
+"Algérie": {aliases:["algeria"], resources:[
+    {cat:"gaz", detail:"Fournisseur historique de gaz de l'Europe du Sud via gazoducs vers l'Italie et l'Espagne."},
+    {cat:"petrole", detail:"Producteur pétrolier membre de l'OPEP."}
+  ], stakes:"L'Algérie a vu son importance stratégique croître pour l'Europe après la rupture des approvisionnements russes, mais les tensions diplomatiques avec l'Espagne et le Maroc compliquent la gestion de ses gazoducs."},
+"Angola": {aliases:["angola"], resources:[
+    {cat:"petrole", detail:"Un des tout premiers producteurs de pétrole d'Afrique."},
+    {cat:"diamants", detail:"Grand producteur de diamants."}
+  ], stakes:"Longtemps très dépendante des investissements chinois adossés au pétrole, l'Angola cherche depuis quelques années à rééquilibrer ses partenariats vers les États-Unis, notamment autour du corridor de Lobito pour l'exportation de minerais."},
+"Zambie": {aliases:["zambia"], resources:[
+    {cat:"cuivre", detail:"Deuxième producteur africain de cuivre."}
+  ], stakes:"La Zambie, lourdement endettée envers la Chine (créancier de nombreux projets miniers et d'infrastructure), illustre les débats sur la \"diplomatie du piège de la dette\" liée aux investissements chinois en Afrique."},
+"Mongolie": {aliases:["mongolia"], resources:[
+    {cat:"charbon", detail:"Grand exportateur de charbon, presque exclusivement vers la Chine."},
+    {cat:"cuivre", detail:"Immense mine de cuivre-or d'Oyu Tolgoi, l'un des plus grands gisements au monde."}
+  ], stakes:"Enclavée entre la Russie et la Chine, la Mongolie dépend presque entièrement de la Chine pour écouler ses ressources, ce qui limite fortement sa marge de manœuvre diplomatique malgré ses immenses réserves minières."},
+"Ukraine": {aliases:["ukraine"], resources:[
+    {cat:"fer", detail:"Importantes réserves de minerai de fer et bassin industriel historique (Donbass, Kryvyi Rih)."},
+    {cat:"agriculture", detail:"Un des \"greniers à blé\" mondiaux, grand exportateur de céréales et d'huile de tournesol."},
+    {cat:"terres_rares", detail:"Gisements potentiels de terres rares et de lithium, encore peu exploités."}
+  ], stakes:"La guerre déclenchée par la Russie en 2022 a mis en lumière l'importance de l'Ukraine pour la sécurité alimentaire mondiale (blocus des ports céréaliers en mer Noire) et a placé ses ressources minérales, dont le potentiel en terres rares, au cœur des discussions sur l'aide occidentale et sa reconstruction."},
+"Afghanistan": {aliases:["afghanistan"], resources:[
+    {cat:"lithium", detail:"Gisements de lithium et de cuivre considérables mais très largement inexploités."},
+    {cat:"terres_rares", detail:"Estimations de réserves significatives de terres rares."}
+  ], stakes:"Le potentiel minier afghan, estimé à plusieurs centaines de milliards de dollars mais jamais réellement exploité en raison de l'instabilité chronique, attire l'intérêt chinois depuis le retrait américain de 2021, sans qu'aucune exploitation d'ampleur n'ait encore vu le jour."},
+"Turkménistan": {aliases:["turkmenistan"], resources:[
+    {cat:"gaz", detail:"Parmi les plus grandes réserves mondiales de gaz naturel, largement sous-exploitées."}
+  ], stakes:"Enclavé et dépendant presque uniquement du gazoduc vers la Chine pour exporter son gaz, le Turkménistan reste largement à l'écart des marchés occidentaux faute d'infrastructures alternatives."},
+"Mali": {aliases:["mali"], resources:[
+    {cat:"or", detail:"Un des principaux producteurs d'or d'Afrique de l'Ouest."}
+  ], stakes:"L'exploitation aurifère, souvent artisanale et peu régulée, finance en partie des groupes armés dans le nord et le centre du pays, dans un contexte de recomposition des alliances militaires (retrait français, présence de groupes russes)."},
+"Ghana": {aliases:["ghana"], resources:[
+    {cat:"or", detail:"Premier producteur d'or d'Afrique."},
+    {cat:"agriculture", detail:"Deuxième exportateur mondial de cacao."}
+  ], stakes:"L'orpaillage illégal (\"galamsey\"), souvent mené avec des équipements et une main-d'œuvre chinoise, provoque une pollution massive des rivières et des tensions politiques internes croissantes."},
+"Colombie": {aliases:["colombia"], resources:[
+    {cat:"charbon", detail:"Grand exportateur de charbon thermique vers l'Europe."},
+    {cat:"petrole", detail:"Producteur pétrolier notable en Amérique latine."}
+  ], stakes:"Le gouvernement colombien a annoncé vouloir cesser progressivement l'octroi de nouveaux permis pétroliers et charbonniers au nom du climat, un choix qui inquiète car ces exportations financent une large part du budget de l'État."},
+"Niger": {aliases:["niger"], resources:[
+    {cat:"uranium", detail:"Un des principaux fournisseurs d'uranium pour les centrales nucléaires françaises."}
+  ], stakes:"Le coup d'État de 2023 et la suspension des exportations d'uranium vers la France ont brutalement rappelé la dépendance historique du parc nucléaire français à l'uranium nigérien, poussant Paris à accélérer la diversification de ses fournisseurs."},
+"Maroc": {aliases:["morocco"], resources:[
+    {cat:"phosphates", detail:"Détient à lui seul environ les trois quarts des réserves mondiales de phosphates, essentiels aux engrais."}
+  ], stakes:"Le quasi-monopole marocain sur les réserves de phosphates (partagées avec le Sahara occidental, territoire disputé) en fait un acteur incontournable de la sécurité alimentaire mondiale via la production d'engrais."},
+"Bolivie": {aliases:["bolivia"], resources:[
+    {cat:"lithium", detail:"Détient les plus grandes réserves mondiales de lithium, encore peu exploitées dans le salar d'Uyuni."}
+  ], stakes:"Malgré ses réserves record, la Bolivie peine à développer une industrie du lithium à grande échelle, entre nationalisme des ressources, instabilité politique et négociations avec des partenaires chinois et russes plutôt qu'occidentaux."},
+"Namibie": {aliases:["namibia"], resources:[
+    {cat:"uranium", detail:"Parmi les cinq premiers producteurs mondiaux d'uranium."},
+    {cat:"diamants", detail:"Diamants marins de grande qualité au large de ses côtes."}
+  ], stakes:"La Namibie a récemment découvert d'importantes réserves pétrolières offshore, suscitant une compétition entre majors internationales pour l'accès à ces gisements encore peu développés."},
+"Pologne": {aliases:["poland"], resources:[
+    {cat:"charbon", detail:"Premier producteur de charbon de l'Union européenne, encore central dans son mix électrique."}
+  ], stakes:"La dépendance persistante au charbon place la Pologne en porte-à-faux régulier avec les objectifs climatiques de l'UE, tout en étant présentée par Varsovie comme un gage d'indépendance énergétique face à la Russie."},
+"Royaume-Uni": {aliases:["united kingdom"], resources:[
+    {cat:"petrole", detail:"Producteur pétrolier et gazier en déclin en mer du Nord."}
+  ], stakes:"L'épuisement progressif des gisements de la mer du Nord a transformé le Royaume-Uni d'exportateur net en importateur d'énergie, accentuant sa dépendance au marché mondial du GNL."},
+"Papouasie-Nouvelle-Guinée": {aliases:["papua new guinea"], resources:[
+    {cat:"or", detail:"Importants gisements d'or et de cuivre, dont la mine géante de Panguna à Bougainville."},
+    {cat:"cuivre", detail:"Le gisement de Panguna a été un déclencheur majeur de la guerre civile de Bougainville."}
+  ], stakes:"L'exploitation minière a directement alimenté un conflit sécessionniste sur l'île de Bougainville dans les années 1990, illustrant comment le partage inégal des revenus miniers peut déclencher des guerres civiles."},
+"Sierra Leone": {aliases:["sierra leone"], resources:[
+    {cat:"diamants", detail:"Diamants alluvionnaires ayant financé un des conflits les plus meurtriers d'Afrique de l'Ouest."}
+  ], stakes:"Les \"diamants de sang\" de Sierra Leone, qui ont financé la guerre civile des années 1990, ont conduit à la création du Processus de Kimberley visant à empêcher le commerce international de diamants issus de zones de conflit."},
+"Turquie": {aliases:["turkey"], resources:[
+    {cat:"phosphates", detail:"Détient l'essentiel des réserves mondiales de bore, minerai stratégique pour l'aéronautique et le nucléaire."}
+  ], stakes:"La position de la Turquie comme carrefour énergétique (gazoducs reliant la Russie, l'Asie centrale et l'Europe) lui donne un poids diplomatique disproportionné dans les négociations énergétiques régionales."},
+"Argentine": {aliases:["argentina"], resources:[
+    {cat:"lithium", detail:"Membre du \"triangle du lithium\" avec le Chili et la Bolivie, réserves en forte croissance."},
+    {cat:"agriculture", detail:"Grand exportateur mondial de soja et de céréales."}
+  ], stakes:"L'essor rapide de l'extraction de lithium en Argentine, portée par des capitaux chinois et occidentaux, ravive les débats sur l'usage de l'eau dans des régions arides et sur le partage des revenus avec les provinces et communautés locales."},
+"Égypte": {aliases:["egypt"], resources:[
+    {cat:"gaz", detail:"Gisement gazier offshore de Zohr, l'un des plus grands de Méditerranée."}
+  ], stakes:"La découverte du gisement de Zohr a rebattu les cartes énergétiques en Méditerranée orientale, ravivant des différends frontaliers maritimes avec la Grèce, Chypre, la Turquie et Israël sur la délimitation des zones économiques exclusives."}
+};
+
+// Build lookup: normalized alias -> data key
+const ALIAS_LOOKUP = {};
+Object.entries(DATA).forEach(([key, d]) => {
+  const names = [key, ...(d.aliases||[])];
+  names.forEach(n => ALIAS_LOOKUP[n.toLowerCase()] = key);
+});
+
+function findDataForFeatureName(name){
+  if(!name) return null;
+  const n = name.toLowerCase().trim();
+  if(ALIAS_LOOKUP[n]) return ALIAS_LOOKUP[n];
+  // fuzzy: try includes both ways
+  for(const alias in ALIAS_LOOKUP){
+    if(alias.length > 3 && (n.includes(alias) || alias.includes(n))){
+      return ALIAS_LOOKUP[alias];
+    }
+  }
+  return null;
+}
+
+// ---------- Build sidebar chips ----------
+const chipsEl = document.getElementById('chips');
+let activeFilter = null;
+Object.entries(CATS).forEach(([key, c]) => {
+  const chip = document.createElement('button');
+  chip.className = 'chip';
+  chip.dataset.cat = key;
+  chip.innerHTML = `<span class="dot" style="background:${c.color}"></span>${c.label}`;
+  chip.addEventListener('click', () => {
+    if(activeFilter === key){
+      activeFilter = null;
+    } else {
+      activeFilter = key;
+    }
+    updateChipStates();
+    renderMapColors();
+  });
+  chipsEl.appendChild(chip);
+});
+function updateChipStates(){
+  document.querySelectorAll('.chip').forEach(c => {
+    c.classList.toggle('active', c.dataset.cat === activeFilter);
+  });
+}
+document.getElementById('reset-btn').addEventListener('click', () => {
+  activeFilter = null;
+  updateChipStates();
+  renderMapColors();
+  closePanel();
+  clearSelection();
+});
+document.getElementById('panel-close').addEventListener('click', closePanel);
+
+// ---------- Resource encyclopedia modal ----------
+const resModal = document.getElementById('res-modal');
+const resList = document.getElementById('res-list');
+const resDetail = document.getElementById('res-detail');
+let currentResKey = null;
+
+function buildResList(){
+  resList.innerHTML = '';
+  RES_ORDER.forEach(key => {
+    const cat = CATS[key];
+    const item = document.createElement('div');
+    item.className = 'res-list-item';
+    item.dataset.key = key;
+    item.innerHTML = `<span class="dot" style="background:${cat.color}"></span>${cat.label}`;
+    item.addEventListener('click', () => showResDetail(key));
+    resList.appendChild(item);
+  });
+}
+
+function rowsToTable(rows, cols){
+  if(!rows || !rows.length) return '';
+  let html = `<table class="res-table"><thead><tr><th>${cols[0]}</th><th>${cols[1]}</th></tr></thead><tbody>`;
+  rows.forEach(r => { html += `<tr><td>${r[0]}</td><td>${r[1]}</td></tr>`; });
+  html += '</tbody></table>';
+  return html;
+}
+
+function showResDetail(key){
+  currentResKey = key;
+  document.querySelectorAll('.res-list-item').forEach(el => el.classList.toggle('active', el.dataset.key === key));
+  const r = RESOURCES[key];
+  const cat = CATS[key];
+  let html = `<div class="res-kicker" style="color:${cat.color}">Fiche ressource</div><h3>${cat.label}</h3>`;
+  html += `<p>${r.desc}</p>`;
+  if(USES[key]){
+    html += `<div class="res-section-title">À quoi sert cette ressource</div><div class="use-grid">`;
+    USES[key].forEach(u => { html += `<div class="use-card"><b>${u[0]}</b><span>${u[1]}</span></div>`; });
+    html += `</div>`;
+  }
+  if(r.reserves && r.reserves.length){
+    html += `<div class="res-section-title">Classement des réserves par pays</div>`;
+    html += rowsToTable(r.reserves, ['Pays','Réserves']);
+    if(r.reservesNote) html += `<p class="res-source-note">${r.reservesNote}</p>`;
+  }
+  if(r.production && r.production.length){
+    html += `<div class="res-section-title">Production / acteurs principaux</div>`;
+    html += rowsToTable(r.production, ['Pays','Production']);
+  }
+  if(r.flows){
+    html += `<div class="res-section-title">Qui exporte, qui importe</div><div class="res-flow-box">${r.flows}</div>`;
+  }
+  if(r.geo){
+    html += `<div class="res-section-title">Enjeux géopolitiques</div><p>${r.geo}</p>`;
+  }
+  html += `<p class="res-source-note">Sources : USGS Mineral Commodity Summaries 2025 (données 2024) · OPEC Annual Statistical Bulletin 2025 · EIA · Kimberley Process 2024 · USDA/FAO. Chiffres arrondis et sujets à révision.</p>`;
+  resDetail.innerHTML = html;
+  resDetail.scrollTop = 0;
+}
+
+function openResModal(){
+  resModal.classList.add('open');
+  if(!resList.children.length) buildResList();
+  showResDetail(currentResKey || RES_ORDER[0]);
+}
+function closeResModal(){
+  resModal.classList.remove('open');
+}
+document.getElementById('resources-btn').addEventListener('click', openResModal);
+document.getElementById('res-modal-close').addEventListener('click', closeResModal);
+resModal.addEventListener('click', (e) => { if(e.target === resModal) closeResModal(); });
+
+// ---------- Mobile sidebar menu ----------
+const sidebarEl = document.getElementById('sidebar');
+const backdropEl = document.getElementById('sidebar-backdrop');
+function openSidebar(){
+  sidebarEl.classList.add('mobile-open');
+  backdropEl.classList.add('open');
+}
+function closeSidebar(){
+  sidebarEl.classList.remove('mobile-open');
+  backdropEl.classList.remove('open');
+}
+document.getElementById('menu-toggle').addEventListener('click', () => {
+  sidebarEl.classList.contains('mobile-open') ? closeSidebar() : openSidebar();
+});
+backdropEl.addEventListener('click', closeSidebar);
+// Close the mobile sidebar automatically once the user picks something from it
+chipsEl.addEventListener('click', () => { if(window.innerWidth <= 760) closeSidebar(); });
+document.getElementById('resources-btn').addEventListener('click', () => { if(window.innerWidth <= 760) closeSidebar(); });
+
+function closePanel(){
+  document.getElementById('panel').classList.remove('open');
+}
+function clearSelection(){
+  d3.selectAll('.country').classed('selected', false);
+}
+
+// ---------- Map ----------
+let svg, gCountries, projection, path;
+const wrap = document.getElementById('map-wrap');
+
+function dominantCat(key){
+  const d = DATA[key];
+  if(!d || !d.resources || !d.resources.length) return null;
+  return d.resources[0].cat;
+}
+
+function renderMapColors(){
+  if(!gCountries) return;
+  gCountries.selectAll('path.country')
+    .attr('fill', d => {
+      const key = d._dataKey;
+      const cat = key ? dominantCat(key) : null;
+      if(activeFilter){
+        if(key && DATA[key].resources.some(r => r.cat === activeFilter)){
+          return CATS[activeFilter].color;
+        }
+        return NO_DATA_COLOR;
+      }
+      return cat ? CATS[cat].color : NO_DATA_COLOR;
+    })
+    .classed('dimmed', d => {
+      if(!activeFilter) return false;
+      const key = d._dataKey;
+      return !(key && DATA[key].resources.some(r => r.cat === activeFilter));
+    });
+}
+
+function showCountryPanel(key){
+  const d = DATA[key];
+  const content = document.getElementById('panel-content');
+  if(!d){
+    content.innerHTML = `<div id="empty-panel">Aucune donnée de ressources n'est référencée dans cet atlas pour ce pays.</div>`;
+  } else {
+    let html = `<div class="kicker">Dossier pays</div><h2>${key}</h2>`;
+    d.resources.forEach(r => {
+      const c = CATS[r.cat];
+      html += `<div class="res-item" style="border-left-color:${c.color}">
+        <div class="res-cat" style="color:${c.color}">${c.label}</div>
+        <div class="res-detail">${r.detail}</div>
+      </div>`;
+    });
+    html += `<div class="stakes-title">Enjeux géopolitiques</div><div class="stakes-text">${d.stakes}</div>`;
+    content.innerHTML = html;
+  }
+  document.getElementById('panel').classList.add('open');
+}
+
+async function init(){
+  const width = wrap.clientWidth, height = wrap.clientHeight;
+  svg = d3.select(wrap).append('svg')
+    .attr('viewBox', `0 0 ${width} ${height}`)
+    .attr('preserveAspectRatio', 'xMidYMid meet');
+
+  projection = d3.geoNaturalEarth1().fitSize([width - 20, height - 20], {type:"Sphere"});
+  path = d3.geoPath(projection);
+
+  gCountries = svg.append('g').attr('transform', 'translate(10,10)');
+
+  try {
+    const world = await d3.json('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json');
+    const countries = topojson.feature(world, world.objects.countries);
+    document.getElementById('loading').style.display = 'none';
+
+    countries.features.forEach(f => {
+      f._dataKey = findDataForFeatureName(f.properties.name);
+    });
+
+    gCountries.selectAll('path.country')
+      .data(countries.features)
+      .enter()
+      .append('path')
+      .attr('class', 'country')
+      .attr('d', path)
+      .on('click', function(event, d){
+        clearSelection();
+        if(d._dataKey){
+          d3.select(this).classed('selected', true);
+          showCountryPanel(d._dataKey);
+        } else {
+          showCountryPanel(null);
+        }
+      })
+      .append('title')
+      .text(d => d.properties.name);
+
+    renderMapColors();
+    document.getElementById('status').textContent =
+      `${Object.keys(DATA).length} pays documentés · projection Natural Earth`;
+
+  } catch(err){
+    document.getElementById('loading').textContent =
+      "Impossible de charger la carte (connexion internet requise pour les données cartographiques).";
+    console.error(err);
+  }
+}
+
+window.addEventListener('resize', () => {
+  wrap.innerHTML = '<div id="status"></div>';
+  init();
+});
+
+init();
+
+if ('serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(err => console.log('SW registration failed:', err));
+  });
+}
+</script>
+</body>
+</html>
